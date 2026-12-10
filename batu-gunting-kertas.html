@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Batu-Gunting-Kertas Lawan AI</title>
+<style>
+  :root {
+    --bg: #0f172a; --panel: #1e293b; --text: #f1f5f9; --muted: #94a3b8;
+    --accent: #facc15; --win: #22c55e; --lose: #ef4444; --draw: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--text);
+    font-family: "Segoe UI", system-ui, sans-serif; display: flex; flex-direction: column; align-items: center;
+  }
+  h1 { margin: 24px 0 4px; font-size: 2.2rem; letter-spacing: .5px; }
+  h1 span { color: var(--accent); }
+  #status { color: var(--muted); margin-bottom: 16px; min-height: 1.4em; text-align: center; }
+  .arena { display: flex; gap: 24px; align-items: stretch; flex-wrap: wrap; justify-content: center; }
+  .card {
+    background: var(--panel); border-radius: 20px; padding: 20px; width: 340px;
+    display: flex; flex-direction: column; align-items: center; gap: 12px;
+  }
+  .card h2 { margin: 0; font-size: 1.3rem; }
+  #webcam-box { width: 300px; height: 300px; border-radius: 14px; overflow: hidden; background: #000;
+    display: flex; align-items: center; justify-content: center; color: var(--muted); }
+  #webcam-box canvas { width: 300px; height: 300px; }
+  .big { font-size: 7rem; line-height: 300px; height: 300px; }
+  .label { font-size: 1.3rem; font-weight: 600; min-height: 1.6em; }
+  .bar { width: 100%; height: 10px; background: #334155; border-radius: 5px; overflow: hidden; }
+  .bar div { height: 100%; width: 0; background: var(--accent); transition: width .1s; }
+  .middle { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; width: 220px; }
+  #countdown { font-size: 2.6rem; font-weight: 800; color: var(--accent); min-height: 3.2rem; text-align: center; }
+  #result { font-size: 1.8rem; font-weight: 800; min-height: 2.4rem; text-align: center; }
+  .score { display: flex; gap: 14px; font-size: 1.1rem; }
+  .score b { display: block; font-size: 2.4rem; text-align: center; }
+  button {
+    font: inherit; font-weight: 700; font-size: 1.2rem; padding: 14px 28px; border: 0; border-radius: 999px;
+    background: var(--accent); color: #111; cursor: pointer;
+  }
+  button:disabled { opacity: .4; cursor: default; }
+  button.secondary { background: #334155; color: var(--text); font-size: .95rem; padding: 8px 16px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .petunjuk { color: var(--muted); font-size: .85rem; margin: 24px 0 8px; text-align: center; max-width: 720px; }
+
+  /* Watermark latar: tulisan Prodi Informatika Universitas Janabadra */
+  body::before {
+    content: ""; position: fixed; inset: -50%; z-index: -1; pointer-events: none;
+    transform: rotate(-20deg);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='560' height='160'%3E%3Ctext x='0' y='60' font-family='Segoe UI, Arial, sans-serif' font-size='30' font-weight='800' fill='%23ffffff' fill-opacity='0.045'%3EPRODI INFORMATIKA%3C/text%3E%3Ctext x='0' y='100' font-family='Segoe UI, Arial, sans-serif' font-size='20' font-weight='600' fill='%23ffffff' fill-opacity='0.04' letter-spacing='3'%3EUNIVERSITAS JANABADRA%3C/text%3E%3C/svg%3E");
+    background-repeat: repeat;
+  }
+  body::after {
+    content: "PRODI INFORMATIKA\A UNIVERSITAS JANABADRA"; position: fixed; left: 50%; top: 50%;
+    transform: translate(-50%, -50%); z-index: -1; pointer-events: none; white-space: pre;
+    text-align: center; line-height: 1.05; letter-spacing: .02em;
+    font-size: 7vw; font-weight: 900; color: rgba(255,255,255,0.03);
+    text-shadow: 0 0 40px rgba(250,204,21,0.08);
+  }
+
+  footer.kredit {
+    width: 100%; margin-top: auto; padding: 18px 16px; text-align: center;
+    border-top: 1px solid #334155; background: rgba(15,23,42,0.85);
+    color: var(--muted); font-size: .9rem; line-height: 1.6;
+  }
+  footer.kredit b { color: var(--text); }
+  footer.kredit .lisensi { color: var(--accent); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<h1>Batu-Gunting-Kertas <span>Lawan AI</span></h1>
+<div id="status">Memuat model...</div>
+
+<div class="arena">
+  <div class="card">
+    <h2 id="nama-pemain">Kamu</h2>
+    <div id="webcam-box">Kamera belum aktif</div>
+    <div class="label" id="tebakan">-</div>
+    <div class="bar"><div id="bar-yakin"></div></div>
+  </div>
+
+  <div class="middle">
+    <div id="countdown"></div>
+    <div id="result"></div>
+    <div class="score">
+      <div><b id="skor-pemain">0</b>Kamu</div>
+      <div><b id="skor-seri">0</b>Seri</div>
+      <div><b id="skor-ai">0</b>AI</div>
+    </div>
+    <button id="tombol-main" disabled>Main!</button>
+    <div class="controls">
+      <button class="secondary" id="tombol-mode">AI: Acak</button>
+      <button class="secondary" id="tombol-reset">Ulang Skor</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2 id="nama-ai">AI</h2>
+    <div class="big" id="pilihan-ai">🤖</div>
+    <div class="label" id="label-ai">Menunggu...</div>
+    <div class="bar"><div></div></div>
+  </div>
+</div>
+
+<p class="petunjuk">Tekan <b>Main!</b> atau tombol <b>Spasi</b>. Tunjukkan gestur tanganmu saat muncul tulisan "KERTAS!".</p>
+
+<footer class="kredit">
+  Crafted by <b>Taofik Krisdiyanto</b> · Prodi Informatika UJB · ✉ taofik@janabadra.ac.id<br>
+  <span class="lisensi">Free to share, play &amp; learn</span> · Powered by Teachable Machine &amp; TensorFlow.js
+</footer>
+
+<!-- Library TensorFlow.js dan Teachable Machine -->
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.3.1/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+
+<script>
+// =====================================================================
+//  UBAH DI SINI
+// =====================================================================
+
+// 1. Tempel URL model Teachable Machine kamu di antara tanda kutip.
+//    Contoh: "https://teachablemachine.withgoogle.com/models/AbC123xyZ/"
+//    Jika dikosongkan, permainan berjalan dalam MODE DEMO (pakai keyboard B, G, K).
+const MODEL_URL = "";
+
+// 2. Nama pemain dan nama AI (boleh diganti).
+const NAMA_PEMAIN = "Kamu";
+const NAMA_AI = "Robo";
+
+// 3. Seberapa yakin model harus (0 sampai 1) agar gestur dianggap sah.
+const BATAS_YAKIN = 0.7;
+
+// =====================================================================
+//  Bagian di bawah ini tidak perlu diubah (kecuali kamu penasaran!)
+// =====================================================================
+
+const GESTUR = ["batu", "gunting", "kertas"];
+const EMOJI = { batu: "✊", gunting: "✌️", kertas: "✋" };
+const MENANG_LAWAN = { batu: "gunting", gunting: "kertas", kertas: "batu" };
+
+let model, webcam;
+let tebakanSekarang = { kelas: "kosong", yakin: 0 };
+let sedangMain = false;
+let sedangMerekam = false;
+let rekaman = [];
+let modeAI = "acak";              // "acak" atau "pintar"
+let riwayatPemain = [];
+const skor = { pemain: 0, ai: 0, seri: 0 };
+
+const $ = (id) => document.getElementById(id);
+$("nama-pemain").textContent = NAMA_PEMAIN;
+$("nama-ai").textContent = NAMA_AI;
+
+// ---------- Memuat model dan kamera ----------
+async function mulai() {
+  if (!MODEL_URL) {
+    $("status").textContent = "MODE DEMO: belum ada model. Tekan Main!, lalu tekan B, G, atau K saat diminta.";
+    $("webcam-box").innerHTML = '<div class="big" id="emoji-pemain">⌨️</div>';
+    $("tombol-main").disabled = false;
+    return;
+  }
+  try {
+    const url = MODEL_URL.endsWith("/") ? MODEL_URL : MODEL_URL + "/";
+    model = await tmImage.load(url + "model.json", url + "metadata.json");
+    webcam = new tmImage.Webcam(300, 300, true); // true = kamera dicerminkan
+    await webcam.setup();
+    await webcam.play();
+    $("webcam-box").innerHTML = "";
+    $("webcam-box").appendChild(webcam.canvas);
+    $("status").textContent = "Model siap! Kelas yang dikenali: " + model.getClassLabels().join(", ");
+    $("tombol-main").disabled = false;
+    requestAnimationFrame(loop);
+  } catch (err) {
+    console.error(err);
+    $("status").textContent = "Gagal memuat model atau kamera. Periksa URL model dan izin kamera. (" + err.message + ")";
+  }
+}
+
+// ---------- Loop: membaca kamera terus-menerus ----------
+let sedangMenebak = false;
+async function loop() {
+  webcam.update();
+  if (!sedangMenebak) {
+    sedangMenebak = true;
+    const hasil = await model.predict(webcam.canvas);
+    hasil.sort((a, b) => b.probability - a.probability);
+    tebakanSekarang = { kelas: hasil[0].className.trim().toLowerCase(), yakin: hasil[0].probability };
+    tampilkanTebakan();
+    if (sedangMerekam) rekaman.push(tebakanSekarang);
+    sedangMenebak = false;
+  }
+  requestAnimationFrame(loop);
+}
+
+function tampilkanTebakan() {
+  const { kelas, yakin } = tebakanSekarang;
+  const teks = GESTUR.includes(kelas) ? EMOJI[kelas] + " " + kapital(kelas) : "Tidak ada tangan";
+  $("tebakan").textContent = teks + "  (" + Math.round(yakin * 100) + "%)";
+  $("bar-yakin").style.width = (yakin * 100) + "%";
+}
+
+// ---------- Satu ronde permainan ----------
+async function main() {
+  if (sedangMain) return;
+  sedangMain = true;
+  $("tombol-main").disabled = true;
+  $("result").textContent = "";
+  $("pilihan-ai").textContent = "🤖";
+  $("label-ai").textContent = "Berpikir...";
+
+  for (const kata of ["BATU...", "GUNTING...", "KERTAS!"]) {
+    $("countdown").textContent = kata;
+    bunyi(kata === "KERTAS!" ? 880 : 440);
+    await tunggu(700);
+  }
+
+  // Rekam gestur pemain selama 0,6 detik lalu ambil yang paling sering muncul
+  const pilihanPemain = MODEL_URL ? await rekamGestur(600) : await tungguKeyboard(1500);
+  $("countdown").textContent = "";
+
+  if (!pilihanPemain) {
+    $("result").textContent = "Tangan tidak terbaca 🤔";
+    $("result").style.color = "var(--muted)";
+    $("label-ai").textContent = "Coba lagi!";
+    selesaiRonde();
+    return;
+  }
+
+  const pilihanAI = pilihAI();
+  riwayatPemain.push(pilihanPemain);
+
+  if (!MODEL_URL) $("emoji-pemain").textContent = EMOJI[pilihanPemain];
+  $("pilihan-ai").textContent = EMOJI[pilihanAI];
+  $("label-ai").textContent = kapital(pilihanAI);
+
+  if (pilihanPemain === pilihanAI) {
+    skor.seri++; tampilHasil("SERI!", "var(--draw)"); bunyi(600);
+  } else if (MENANG_LAWAN[pilihanPemain] === pilihanAI) {
+    skor.pemain++; tampilHasil(NAMA_PEMAIN.toUpperCase() + " MENANG!", "var(--win)"); bunyi(1040);
+  } else {
+    skor.ai++; tampilHasil(NAMA_AI.toUpperCase() + " MENANG!", "var(--lose)"); bunyi(220);
+  }
+  perbaruiSkor();
+  selesaiRonde();
+}
+
+async function rekamGestur(durasi) {
+  rekaman = [];
+  sedangMerekam = true;
+  await tunggu(durasi);
+  sedangMerekam = false;
+  const hitung = {};
+  for (const r of rekaman) {
+    if (GESTUR.includes(r.kelas) && r.yakin >= BATAS_YAKIN) hitung[r.kelas] = (hitung[r.kelas] || 0) + 1;
+  }
+  const urut = Object.entries(hitung).sort((a, b) => b[1] - a[1]);
+  return urut.length ? urut[0][0] : null;
+}
+
+function tungguKeyboard(batasWaktu) {
+  return new Promise((selesai) => {
+    const peta = { b: "batu", g: "gunting", k: "kertas" };
+    const timer = setTimeout(() => { document.removeEventListener("keydown", tekan); selesai(null); }, batasWaktu);
+    function tekan(e) {
+      const g = peta[e.key.toLowerCase()];
+      if (g) { clearTimeout(timer); document.removeEventListener("keydown", tekan); selesai(g); }
+    }
+    document.addEventListener("keydown", tekan);
+  });
+}
+
+// ---------- Otak AI ----------
+function pilihAI() {
+  if (modeAI === "pintar" && riwayatPemain.length >= 3) {
+    // Tebak gestur favorit pemain, lalu pilih gestur yang mengalahkannya
+    const hitung = {};
+    riwayatPemain.slice(-10).forEach((g) => (hitung[g] = (hitung[g] || 0) + 1));
+    const favorit = Object.entries(hitung).sort((a, b) => b[1] - a[1])[0][0];
+    return Object.keys(MENANG_LAWAN).find((g) => MENANG_LAWAN[g] === favorit);
+  }
+  return GESTUR[Math.floor(Math.random() * 3)];
+}
+
+// ---------- Fungsi bantu ----------
+function tampilHasil(teks, warna) { $("result").textContent = teks; $("result").style.color = warna; }
+function perbaruiSkor() {
+  $("skor-pemain").textContent = skor.pemain;
+  $("skor-ai").textContent = skor.ai;
+  $("skor-seri").textContent = skor.seri;
+}
+function selesaiRonde() { sedangMain = false; $("tombol-main").disabled = false; }
+function tunggu(ms) { return new Promise((r) => setTimeout(r, ms)); }
+function kapital(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+let audio;
+function bunyi(frekuensi) {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audio.createOscillator(), gain = audio.createGain();
+    osc.frequency.value = frekuensi; gain.gain.value = 0.1;
+    osc.connect(gain); gain.connect(audio.destination);
+    osc.start(); osc.stop(audio.currentTime + 0.12);
+  } catch (e) { /* suara opsional */ }
+}
+
+// ---------- Tombol ----------
+$("tombol-main").onclick = main;
+$("tombol-reset").onclick = () => { skor.pemain = skor.ai = skor.seri = 0; riwayatPemain = []; perbaruiSkor(); $("result").textContent = ""; };
+$("tombol-mode").onclick = () => {
+  modeAI = modeAI === "acak" ? "pintar" : "acak";
+  $("tombol-mode").textContent = "AI: " + (modeAI === "acak" ? "Acak" : "Pintar");
+};
+document.addEventListener("keydown", (e) => {
+  if (e.code === "Space" && !$("tombol-main").disabled) { e.preventDefault(); main(); }
+});
+
+mulai();
+</script>
+</body>
+</html>
